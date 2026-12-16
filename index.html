@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Docs</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Docs">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #000000;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .modal-panel {
+      animation: fadeIn 0.16s ease-out forwards;
+    }
+    .drag-ghost {
+      opacity: 0.25 !important;
+      background-color: #09090b !important;
+      border: 1.5px dashed #52525b !important;
+      transform: scale(0.98);
+    }
+    .drag-fallback {
+      opacity: 0.96 !important;
+      transform: scale(1.03) !important;
+      border-color: #a1a1aa !important;
+      background-color: #18181b !important;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.75) !important;
+      cursor: grabbing !important;
+    }
+    .sort-mode-card {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+    }
+    .sort-mode-card:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="bg-black text-zinc-100 min-h-screen antialiased selection:bg-zinc-700 selection:text-white">
+
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+    <!-- 極簡頂部列 -->
+    <header class="flex items-center justify-between gap-4 mb-6">
+      <div class="flex items-center gap-3">
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-white">Docs</h1>
+        <span id="syncStatus" class="text-[11px] px-2 py-0.5 rounded-full bg-[#111111] border border-[#262626] text-zinc-500">同步中...</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="sortModeBtn" type="button"
+          class="px-3.5 py-2.5 rounded-xl bg-[#111111] border border-[#262626] text-zinc-300 hover:text-white hover:border-zinc-500 active:bg-zinc-900 text-sm font-medium transition cursor-pointer">
+          排序
+        </button>
+        <button id="refreshBtn" type="button" title="重新整理"
+          class="px-3 py-2.5 rounded-xl bg-[#111111] border border-[#262626] text-zinc-300 hover:text-white hover:border-zinc-500 active:bg-zinc-900 text-sm font-medium transition cursor-pointer">
+          ↻
+        </button>
+        <button id="openAddBtn" type="button"
+          class="px-4 py-2.5 rounded-xl bg-white text-black hover:bg-zinc-200 active:bg-zinc-300 text-sm font-semibold transition cursor-pointer">
+          + 新增文件
+        </button>
+      </div>
+    </header>
+
+    <!-- 動態自訂分類篩選列 (僅顯示實際有文件的分類) -->
+    <nav id="categoryBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar mb-6 pb-1" aria-label="分類篩選">
+      <!-- 由 JS 動態產生 -->
+    </nav>
+
+    <!-- 文件卡片網格 -->
+    <main id="docGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+      <!-- 由 JS 動態產生 -->
+    </main>
+
+    <!-- 空狀態 -->
+    <div id="emptyState" class="hidden py-24 text-center">
+      <p class="text-sm text-zinc-500 mb-4">目前沒有任何文件</p>
+      <button id="emptyAddBtn" type="button"
+        class="px-4 py-2.5 rounded-xl bg-[#111111] border border-[#262626] hover:border-zinc-600 text-sm text-zinc-200 transition cursor-pointer">
+        新增第一份文件
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ================= 新增 / 編輯 Modal ================= -->
+  <div id="docModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="modal-panel w-full max-w-md rounded-2xl bg-[#111111] border border-[#262626] shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-[#262626] flex items-center justify-between">
+        <h2 id="modalTitle" class="text-base font-semibold text-white">新增文件</h2>
+        <button id="closeModalBtn" type="button" class="text-zinc-400 hover:text-white text-sm px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 transition cursor-pointer">
+          關閉
+        </button>
+      </div>
+
+      <form id="docForm" class="p-5 space-y-4">
+        <input type="hidden" id="editId">
+
+        <!-- 1. 文件名稱 -->
+        <div>
+          <label for="nameInput" class="block text-xs font-medium text-zinc-400 mb-1.5">文件名稱</label>
+          <input id="nameInput" type="text" required placeholder="例如：期末報告、讀書筆記"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-[#262626] focus:border-zinc-500 focus:outline-none text-sm text-white placeholder:text-zinc-600">
+        </div>
+
+        <!-- 2. Google Document 網址 -->
+        <div>
+          <label for="urlInput" class="block text-xs font-medium text-zinc-400 mb-1.5">Google Document 網址</label>
+          <input id="urlInput" type="text" required placeholder="https://docs.google.com/document/d/..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-[#262626] focus:border-zinc-500 focus:outline-none text-sm text-white font-mono placeholder:text-zinc-600">
+        </div>
+
+        <!-- 3. 自訂分類 -->
+        <div>
+          <label for="categoryInput" class="block text-xs font-medium text-zinc-400 mb-1.5">分類（選填，可自行輸入新名稱）</label>
+          <input id="categoryInput" type="text" list="categorySuggestions" placeholder="例如：筆記、課業、工作（可留空）"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-[#262626] focus:border-zinc-500 focus:outline-none text-sm text-white placeholder:text-zinc-600">
+          <datalist id="categorySuggestions"></datalist>
+        </div>
+
+        <!-- 4. 備註說明 -->
+        <div>
+          <label for="noteInput" class="block text-xs font-medium text-zinc-400 mb-1.5">備註（選填）</label>
+          <input id="noteInput" type="text" placeholder="簡短說明內容（可留空）"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-[#262626] focus:border-zinc-500 focus:outline-none text-sm text-white placeholder:text-zinc-600">
+        </div>
+
+        <!-- 送出按鈕 -->
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button id="cancelModalBtn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-sm font-medium transition cursor-pointer">
+            取消
+          </button>
+          <button id="submitBtn" type="submit"
+            class="px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-sm font-semibold transition cursor-pointer">
+            儲存
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 自訂刪除確認 Modal ================= -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="modal-panel w-full max-w-xs rounded-2xl bg-[#111111] border border-[#262626] p-5 shadow-2xl">
+      <p id="confirmText" class="text-sm text-zinc-200 mb-5">確定要刪除此文件嗎？</p>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-medium cursor-pointer">取消</button>
+        <button id="confirmOkBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer">刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      writeBatch
+    } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCD4cbf92TtofB2NeSxaPTlvM8iWjQ54Y0",
+      authDomain: "inventory-a86f7.firebaseapp.com",
+      projectId: "inventory-a86f7",
+      storageBucket: "inventory-a86f7.firebasestorage.app",
+      messagingSenderId: "136850857022",
+      appId: "1:136850857022:web:edccfe6d911c0f2827856f"
+    };
+
+    const firebaseApp = initializeApp(firebaseConfig);
+    const db = getFirestore(firebaseApp);
+    const docsCollection = collection(db, 'docs');
+
+    const STORAGE_KEY = 'google_docs_hub_minimal_v1';
+
+    let docs = [];
+    let activeCategory = '全部';
+    let cloudAvailable = true;
+    let isSortMode = false;
+    let sortableInstance = null;
+
+    const syncStatusEl = document.getElementById('syncStatus');
+
+    function setSyncStatus(text, tone = 'neutral') {
+      if (!syncStatusEl) return;
+      syncStatusEl.textContent = text;
+      syncStatusEl.className = 'text-[11px] px-2 py-0.5 rounded-full border ';
+      if (tone === 'ok') {
+        syncStatusEl.className += 'bg-emerald-950/60 border-emerald-800/60 text-emerald-400';
+      } else if (tone === 'warn') {
+        syncStatusEl.className += 'bg-amber-950/60 border-amber-800/60 text-amber-400';
+      } else {
+        syncStatusEl.className += 'bg-[#111111] border-[#262626] text-zinc-500';
+      }
+    }
+
+    // 本地快取讀寫（加速首屏顯示，並在離線時作為備援）
+    function loadLocalCache() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw !== null) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            docs = parsed;
+            return true;
+          }
+        }
+      } catch (err) {
+        console.warn('localStorage 無法讀取:', err);
+      }
+      return false;
+    }
+
+    function saveLocalCache() {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(docs));
+      } catch (err) {
+        console.warn('localStorage 無法寫入:', err);
+      }
+    }
+
+    // 自動補齊 https://
+    function normalizeUrl(rawUrl) {
+      const trimmed = String(rawUrl || '').trim();
+      if (!trimmed) return '';
+      if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+      }
+      return 'https://' + trimmed;
+    }
+
+    // 辨識 Google Workspace 文件類型（Docs / Sheets / Slides / Forms / Drive）
+    function detectDocType(fullUrl) {
+      try {
+        const u = new URL(fullUrl);
+        const host = u.hostname.toLowerCase();
+        const path = u.pathname.toLowerCase();
+        if (host.includes('docs.google.com')) {
+          if (path.includes('/spreadsheets')) return { type: 'sheets', label: 'Google Sheets', color: '#34A853' };
+          if (path.includes('/presentation')) return { type: 'slides', label: 'Google Slides', color: '#FBBC04' };
+          if (path.includes('/forms')) return { type: 'forms', label: 'Google Forms', color: '#A142F4' };
+          return { type: 'docs', label: 'Google Docs', color: '#4285F4' };
+        }
+        if (host.includes('drive.google.com')) {
+          return { type: 'drive', label: 'Google Drive', color: '#4285F4' };
+        }
+        return { type: 'other', label: host.replace(/^www\./, ''), color: '#71717a' };
+      } catch (e) {
+        return { type: 'docs', label: 'Document', color: '#4285F4' };
+      }
+    }
+
+    // 建立文件專屬圖示（Google Docs / Sheets / Slides / Forms / Drive 清晰向量圖示）
+    function createDocIconElement(item) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'relative w-14 h-14 rounded-2xl bg-[#1A1A1A] border border-[#262626] flex items-center justify-center overflow-hidden shrink-0';
+
+      const info = detectDocType(normalizeUrl(item.url));
+
+      let svgHtml = '';
+      if (info.type === 'docs') {
+        svgHtml = `
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#4285F4"/>
+            <path d="M14 2v6h6" fill="#A1C2FA"/>
+            <path d="M8 13h8M8 16.5h8M8 9.5h4" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>`;
+      } else if (info.type === 'sheets') {
+        svgHtml = `
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#34A853"/>
+            <path d="M14 2v6h6" fill="#A8DAB5"/>
+            <rect x="7.5" y="11" width="9" height="6.5" rx="0.8" stroke="#ffffff" stroke-width="1.4"/>
+            <path d="M7.5 14.25h9M11.5 11v6.5" stroke="#ffffff" stroke-width="1.4"/>
+          </svg>`;
+      } else if (info.type === 'slides') {
+        svgHtml = `
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#FBBC04"/>
+            <path d="M14 2v6h6" fill="#FDE293"/>
+            <rect x="7.5" y="11.5" width="9" height="5.5" rx="1" fill="#ffffff"/>
+          </svg>`;
+      } else if (info.type === 'forms') {
+        svgHtml = `
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#A142F4"/>
+            <path d="M14 2v6h6" fill="#D7AEFB"/>
+            <circle cx="8.5" cy="12" r="1" fill="#ffffff"/>
+            <path d="M11 12h5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="8.5" cy="15.5" r="1" fill="#ffffff"/>
+            <path d="M11 15.5h5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>`;
+      } else if (info.type === 'drive') {
+        svgHtml = `
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M8.5 3.5h7l6 10.5h-7L8.5 3.5z" fill="#FBBC04"/>
+            <path d="M2.5 14l3.5 6h12l3.5-6h-19z" fill="#4285F4"/>
+            <path d="M8.5 3.5L2.5 14l3.5 6 6-10.5-3.5-6z" fill="#34A853"/>
+          </svg>`;
+      } else {
+        svgHtml = `
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>`;
+      }
+
+      wrapper.innerHTML = svgHtml;
+      return wrapper;
+    }
+
+    // 渲染動態分類列（僅顯示目前現有卡片實際有使用的分類）
+    function renderCategories() {
+      const categoryBar = document.getElementById('categoryBar');
+      const suggestions = document.getElementById('categorySuggestions');
+      if (!categoryBar) return;
+
+      const usedCategories = [];
+      docs.forEach(item => {
+        const cat = (item.category || '').trim();
+        if (cat && !usedCategories.includes(cat)) {
+          usedCategories.push(cat);
+        }
+      });
+
+      if (suggestions) {
+        suggestions.innerHTML = '';
+        usedCategories.forEach(cat => {
+          const opt = document.createElement('option');
+          opt.value = cat;
+          suggestions.appendChild(opt);
+        });
+      }
+
+      if (activeCategory !== '全部' && !usedCategories.includes(activeCategory)) {
+        activeCategory = '全部';
+      }
+
+      categoryBar.innerHTML = '';
+
+      if (usedCategories.length === 0) {
+        categoryBar.classList.add('hidden');
+        return;
+      }
+      categoryBar.classList.remove('hidden');
+
+      const allTabs = ['全部', ...usedCategories];
+      allTabs.forEach(cat => {
+        const isActive = activeCategory === cat;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = cat;
+        btn.className = isActive
+          ? 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-black shrink-0 transition cursor-pointer'
+          : 'px-3.5 py-1.5 rounded-xl text-xs font-medium bg-[#111111] border border-[#262626] text-zinc-400 hover:text-white hover:border-zinc-600 shrink-0 transition cursor-pointer';
+
+        btn.addEventListener('click', () => {
+          activeCategory = cat;
+          renderCategories();
+          renderGrid();
+        });
+
+        categoryBar.appendChild(btn);
+      });
+    }
+
+    // 渲染文件卡片網格
+    function renderGrid() {
+      const docGrid = document.getElementById('docGrid');
+      const emptyState = document.getElementById('emptyState');
+      if (!docGrid || !emptyState) return;
+
+      const filtered = activeCategory === '全部'
+        ? docs
+        : docs.filter(item => (item.category || '').trim() === activeCategory);
+
+      docGrid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      filtered.forEach(item => {
+        const targetUrl = normalizeUrl(item.url);
+        const typeInfo = detectDocType(targetUrl);
+        const catText = (item.category || '').trim();
+        const noteText = (item.note || '').trim();
+
+        const card = document.createElement('div');
+        card.dataset.id = item.id;
+        card.className = isSortMode
+          ? 'sort-mode-card group relative rounded-2xl bg-[#111111] border border-zinc-700/80 transition'
+          : 'group relative rounded-2xl bg-[#111111] hover:bg-[#18181b] border border-[#262626] hover:border-zinc-600 transition';
+
+        const link = document.createElement('a');
+        link.href = targetUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.draggable = false;
+        link.className = isSortMode
+          ? 'flex items-center gap-4 py-6 pl-5 pr-14 min-h-[108px] rounded-2xl pointer-events-none select-none'
+          : 'flex items-center gap-4 py-6 pl-5 pr-28 min-h-[108px] rounded-2xl focus:outline-none focus:ring-2 focus:ring-zinc-600';
+
+        // 左側：Google 文件圖示
+        const iconEl = createDocIconElement(item);
+        link.appendChild(iconEl);
+
+        // 中間：文件名稱 + 分類 / 備註 / 類型
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'min-w-0 flex-1';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'text-base sm:text-lg font-semibold text-zinc-100 group-hover:text-white truncate';
+        titleEl.textContent = item.name;
+
+        const metaParts = [];
+        if (catText) metaParts.push(catText);
+        if (noteText) metaParts.push(noteText);
+        metaParts.push(typeInfo.label);
+
+        const subEl = document.createElement('div');
+        subEl.className = 'text-xs sm:text-sm text-zinc-500 truncate mt-1';
+        subEl.textContent = metaParts.join(' · ');
+
+        infoDiv.appendChild(titleEl);
+        infoDiv.appendChild(subEl);
+        link.appendChild(infoDiv);
+
+        card.appendChild(link);
+
+        if (isSortMode) {
+          const gripHint = document.createElement('div');
+          gripHint.className = 'absolute right-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none';
+          gripHint.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
+          card.appendChild(gripHint);
+        } else {
+          const actionsDiv = document.createElement('div');
+          actionsDiv.className = 'absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.textContent = '編輯';
+          editBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer';
+          editBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openEditModal(item.id);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = '刪除';
+          delBtn.className = 'px-2 py-1.5 rounded-lg text-xs text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 transition cursor-pointer';
+          delBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openDeleteConfirm(item.id);
+          });
+
+          actionsDiv.appendChild(editBtn);
+          actionsDiv.appendChild(delBtn);
+          card.appendChild(actionsDiv);
+        }
+
+        docGrid.appendChild(card);
+      });
+    }
+
+    // ================= Modal 控制 =================
+    const docModal = document.getElementById('docModal');
+    const docForm = document.getElementById('docForm');
+    const editIdInput = document.getElementById('editId');
+    const nameInput = document.getElementById('nameInput');
+    const urlInput = document.getElementById('urlInput');
+    const categoryInput = document.getElementById('categoryInput');
+    const noteInput = document.getElementById('noteInput');
+
+    function openAddModal() {
+      document.getElementById('modalTitle').textContent = '新增文件';
+      editIdInput.value = '';
+      docForm.reset();
+      if (activeCategory !== '全部') {
+        categoryInput.value = activeCategory;
+      }
+      docModal.classList.remove('hidden');
+      docModal.classList.add('flex');
+      setTimeout(() => nameInput.focus(), 60);
+    }
+
+    function openEditModal(id) {
+      const item = docs.find(d => d.id === id);
+      if (!item) return;
+      document.getElementById('modalTitle').textContent = '編輯文件';
+      editIdInput.value = item.id;
+      nameInput.value = item.name || '';
+      urlInput.value = item.url || '';
+      categoryInput.value = item.category || '';
+      noteInput.value = item.note || '';
+      docModal.classList.remove('hidden');
+      docModal.classList.add('flex');
+    }
+
+    function closeModal() {
+      docModal.classList.add('hidden');
+      docModal.classList.remove('flex');
+    }
+
+    // 處理表單送出（新增或更新）
+    async function handleFormSubmit(e) {
+      if (e) e.preventDefault();
+
+      const id = editIdInput.value;
+      const nameVal = nameInput.value.trim();
+      const urlVal = normalizeUrl(urlInput.value);
+      const categoryVal = categoryInput.value.trim();
+      const noteVal = noteInput.value.trim();
+
+      if (!nameVal || !urlVal) return;
+
+      const existing = id ? docs.find(d => d.id === id) : null;
+      const docId = id || ('doc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+      const minOrder = docs.reduce((min, d) => (typeof d.order === 'number' && d.order < min ? d.order : min), 0);
+      const itemData = {
+        name: nameVal,
+        url: urlVal,
+        category: categoryVal,
+        note: noteVal,
+        order: existing && typeof existing.order === 'number' ? existing.order : minOrder - 1,
+        createdAt: existing?.createdAt || Date.now()
+      };
+
+      closeModal();
+
+      if (cloudAvailable) {
+        try {
+          setSyncStatus('儲存中...', 'neutral');
+          await setDoc(doc(db, 'docs', docId), itemData, { merge: true });
+          setSyncStatus('雲端已同步', 'ok');
+          return;
+        } catch (err) {
+          console.error('Firestore 寫入失敗，改存本地:', err);
+          setSyncStatus('離線模式', 'warn');
+        }
+      }
+
+      // 離線備援
+      if (id) {
+        const idx = docs.findIndex(d => d.id === id);
+        if (idx !== -1) docs[idx] = { id: docId, ...itemData };
+      } else {
+        docs.unshift({ id: docId, ...itemData });
+      }
+      saveLocalCache();
+      renderCategories();
+      renderGrid();
+    }
+
+    docForm.addEventListener('submit', handleFormSubmit);
+
+    // ================= 拖曳排序（支援滑鼠與觸控，並同步至 Firestore） =================
+    async function persistOrder() {
+      docs.forEach((item, idx) => {
+        item.order = idx;
+      });
+      saveLocalCache();
+
+      if (!cloudAvailable) return;
+      try {
+        setSyncStatus('儲存排序中...', 'neutral');
+        const batch = writeBatch(db);
+        docs.forEach((item, idx) => {
+          batch.set(doc(db, 'docs', item.id), { order: idx }, { merge: true });
+        });
+        await batch.commit();
+        setSyncStatus('雲端已同步', 'ok');
+      } catch (err) {
+        console.error('Firestore 排序同步失敗:', err);
+        setSyncStatus('離線模式', 'warn');
+      }
+    }
+
+    function initSortable() {
+      const docGrid = document.getElementById('docGrid');
+      if (!docGrid || typeof window.Sortable === 'undefined') return;
+
+      sortableInstance = window.Sortable.create(docGrid, {
+        disabled: !isSortMode,
+        animation: 220,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        forceFallback: true,
+        fallbackOnBody: true,
+        fallbackTolerance: 3,
+        swapThreshold: 0.65,
+        ghostClass: 'drag-ghost',
+        fallbackClass: 'drag-fallback',
+        onStart: () => {
+          if (navigator.vibrate) navigator.vibrate(12);
+        },
+        onEnd: () => {
+          if (navigator.vibrate) navigator.vibrate(8);
+          const orderedIds = Array.from(docGrid.children)
+            .map((el) => el.dataset.id)
+            .filter(Boolean);
+          if (orderedIds.length === 0) return;
+
+          if (activeCategory === '全部') {
+            const byId = new Map(docs.map((d) => [d.id, d]));
+            const reordered = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+            docs.forEach((d) => {
+              if (!orderedIds.includes(d.id)) reordered.push(d);
+            });
+            docs = reordered;
+          } else {
+            const byId = new Map(docs.map((d) => [d.id, d]));
+            const orderedSet = new Set(orderedIds);
+            let cursor = 0;
+            docs = docs.map((d) => (orderedSet.has(d.id) ? byId.get(orderedIds[cursor++]) : d));
+          }
+
+          persistOrder();
+        }
+      });
+    }
+
+    function toggleSortMode() {
+      isSortMode = !isSortMode;
+      if (sortableInstance) {
+        sortableInstance.option('disabled', !isSortMode);
+      }
+      const btn = document.getElementById('sortModeBtn');
+      if (btn) {
+        btn.textContent = isSortMode ? '完成' : '排序';
+        btn.className = isSortMode
+          ? 'px-3.5 py-2.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-sm font-semibold transition cursor-pointer'
+          : 'px-3.5 py-2.5 rounded-xl bg-[#111111] border border-[#262626] text-zinc-300 hover:text-white hover:border-zinc-500 active:bg-zinc-900 text-sm font-medium transition cursor-pointer';
+      }
+      renderGrid();
+    }
+
+    // 自訂刪除確認視窗
+    function openDeleteConfirm(id) {
+      const item = docs.find(d => d.id === id);
+      if (!item) return;
+      const confirmModal = document.getElementById('confirmModal');
+      document.getElementById('confirmText').textContent = `確定要刪除「${item.name}」嗎？`;
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+
+      const okBtn = document.getElementById('confirmOkBtn');
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+
+      const closeConfirm = () => {
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+
+      okBtn.onclick = async () => {
+        closeConfirm();
+        if (cloudAvailable) {
+          try {
+            setSyncStatus('刪除中...', 'neutral');
+            await deleteDoc(doc(db, 'docs', id));
+            setSyncStatus('雲端已同步', 'ok');
+            return;
+          } catch (err) {
+            console.error('Firestore 刪除失敗，改刪本地:', err);
+            setSyncStatus('離線模式', 'warn');
+          }
+        }
+        docs = docs.filter(d => d.id !== id);
+        saveLocalCache();
+        renderCategories();
+        renderGrid();
+      };
+
+      cancelBtn.onclick = closeConfirm;
+      confirmModal.onclick = (e) => {
+        if (e.target === confirmModal) closeConfirm();
+      };
+    }
+
+    // 綁定按鈕事件
+    document.getElementById('sortModeBtn').addEventListener('click', toggleSortMode);
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      window.location.reload();
+    });
+    document.getElementById('openAddBtn').addEventListener('click', openAddModal);
+    document.getElementById('emptyAddBtn').addEventListener('click', openAddModal);
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+
+    docModal.addEventListener('click', (e) => {
+      if (e.target === docModal) closeModal();
+    });
+
+    // ESC 鍵關閉彈窗
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+        const confirmModal = document.getElementById('confirmModal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) {
+          confirmModal.classList.add('hidden');
+          confirmModal.classList.remove('flex');
+        }
+      }
+    });
+
+    function sortDocs(list) {
+      return list.sort((a, b) => {
+        const hasA = typeof a.order === 'number';
+        const hasB = typeof b.order === 'number';
+        if (hasA && hasB && a.order !== b.order) return a.order - b.order;
+        if (hasA !== hasB) return hasA ? -1 : 1;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+    }
+
+    // 初始化：先顯示本地快取，再監聽 Firestore 即時同步
+    function init() {
+      initSortable();
+
+      if (loadLocalCache()) {
+        docs = sortDocs(docs);
+        renderCategories();
+        renderGrid();
+      }
+
+      onSnapshot(
+        docsCollection,
+        (snapshot) => {
+          cloudAvailable = true;
+          docs = sortDocs(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+
+          saveLocalCache();
+          renderCategories();
+          renderGrid();
+          setSyncStatus('雲端已同步', 'ok');
+        },
+        (err) => {
+          console.error('Firestore 連線失敗，改用本地快取:', err);
+          cloudAvailable = false;
+          setSyncStatus('離線模式', 'warn');
+          renderCategories();
+          renderGrid();
+        }
+      );
+    }
+
+    init();
+  </script>
+</body>
+</html>
