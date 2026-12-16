@@ -90,12 +90,7 @@
     </header>
 
     <!-- 動態自訂分類篩選列 (僅顯示實際有文件的分類) -->
-    <nav id="categoryBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar mb-3 pb-1" aria-label="分類篩選">
-      <!-- 由 JS 動態產生 -->
-    </nav>
-
-    <!-- 動態標籤篩選列 (僅顯示實際有使用的標籤) -->
-    <nav id="tagBar" class="hidden flex items-center gap-2 overflow-x-auto no-scrollbar mb-6 pb-1" aria-label="標籤篩選">
+    <nav id="categoryBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar mb-6 pb-1" aria-label="分類篩選">
       <!-- 由 JS 動態產生 -->
     </nav>
 
@@ -150,15 +145,7 @@
           <datalist id="categorySuggestions"></datalist>
         </div>
 
-        <!-- 4. 標籤（可多個，以逗號或空白分隔） -->
-        <div>
-          <label for="tagsInput" class="block text-xs font-medium text-zinc-400 mb-1.5">標籤（選填，多個請用逗號或空白分隔）</label>
-          <input id="tagsInput" type="text" placeholder="例如：重要, 期末, 待看"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-[#262626] focus:border-zinc-500 focus:outline-none text-sm text-white placeholder:text-zinc-600">
-          <div id="tagQuickPick" class="flex flex-wrap gap-1.5 mt-2 empty:hidden"></div>
-        </div>
-
-        <!-- 5. 備註說明 -->
+        <!-- 4. 備註說明 -->
         <div>
           <label for="noteInput" class="block text-xs font-medium text-zinc-400 mb-1.5">備註（選填）</label>
           <input id="noteInput" type="text" placeholder="簡短說明內容（可留空）"
@@ -220,32 +207,9 @@
 
     let docs = [];
     let activeCategory = '全部';
-    let activeTag = null;
     let cloudAvailable = true;
     let isSortMode = false;
     let sortableInstance = null;
-
-    function parseTags(raw) {
-      if (Array.isArray(raw)) {
-        return [...new Set(raw.map(t => String(t).replace(/^#/, '').trim()).filter(Boolean))];
-      }
-      return [...new Set(
-        String(raw || '')
-          .split(/[,，、\s]+/)
-          .map(t => t.replace(/^#/, '').trim())
-          .filter(Boolean)
-      )];
-    }
-
-    function getAllUsedTags() {
-      const used = [];
-      docs.forEach(item => {
-        parseTags(item.tags).forEach(t => {
-          if (!used.includes(t)) used.push(t);
-        });
-      });
-      return used;
-    }
 
     const syncStatusEl = document.getElementById('syncStatus');
 
@@ -434,53 +398,15 @@
       });
     }
 
-    // 渲染動態標籤篩選列（僅顯示目前現有文件實際有使用的標籤）
-    function renderTags() {
-      const tagBar = document.getElementById('tagBar');
-      if (!tagBar) return;
-
-      const usedTags = getAllUsedTags();
-      if (activeTag && !usedTags.includes(activeTag)) {
-        activeTag = null;
-      }
-
-      tagBar.innerHTML = '';
-      if (usedTags.length === 0) {
-        tagBar.classList.add('hidden');
-        return;
-      }
-      tagBar.classList.remove('hidden');
-
-      usedTags.forEach(tag => {
-        const isActive = activeTag === tag;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = `#${tag}`;
-        btn.className = isActive
-          ? 'px-3 py-1 rounded-full text-xs font-semibold bg-zinc-200 text-black shrink-0 transition cursor-pointer'
-          : 'px-3 py-1 rounded-full text-xs font-medium bg-[#0d0d0d] border border-[#262626] text-zinc-400 hover:text-white hover:border-zinc-500 shrink-0 transition cursor-pointer';
-
-        btn.addEventListener('click', () => {
-          activeTag = activeTag === tag ? null : tag;
-          renderTags();
-          renderGrid();
-        });
-
-        tagBar.appendChild(btn);
-      });
-    }
-
     // 渲染文件卡片網格
     function renderGrid() {
       const docGrid = document.getElementById('docGrid');
       const emptyState = document.getElementById('emptyState');
       if (!docGrid || !emptyState) return;
 
-      const filtered = docs.filter(item => {
-        const matchCat = activeCategory === '全部' || (item.category || '').trim() === activeCategory;
-        const matchTag = !activeTag || parseTags(item.tags).includes(activeTag);
-        return matchCat && matchTag;
-      });
+      const filtered = activeCategory === '全部'
+        ? docs
+        : docs.filter(item => (item.category || '').trim() === activeCategory);
 
       docGrid.innerHTML = '';
 
@@ -495,7 +421,6 @@
         const typeInfo = detectDocType(targetUrl);
         const catText = (item.category || '').trim();
         const noteText = (item.note || '').trim();
-        const itemTags = parseTags(item.tags);
 
         const card = document.createElement('div');
         card.dataset.id = item.id;
@@ -516,7 +441,7 @@
         const iconEl = createDocIconElement(item);
         link.appendChild(iconEl);
 
-        // 中間：文件名稱 + 分類 / 備註 / 類型 + 標籤
+        // 中間：文件名稱 + 分類 / 備註 / 類型
         const infoDiv = document.createElement('div');
         infoDiv.className = 'min-w-0 flex-1';
 
@@ -535,30 +460,6 @@
 
         infoDiv.appendChild(titleEl);
         infoDiv.appendChild(subEl);
-
-        if (itemTags.length > 0) {
-          const tagsRow = document.createElement('div');
-          tagsRow.className = 'flex flex-wrap gap-1.5 mt-2';
-          itemTags.forEach(tag => {
-            const pill = document.createElement('span');
-            pill.textContent = `#${tag}`;
-            pill.className = activeTag === tag
-              ? 'px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-200 text-black'
-              : 'px-2 py-0.5 rounded-full text-[11px] bg-[#1a1a1a] border border-[#2c2c2e] text-zinc-400 hover:text-white hover:border-zinc-500 transition';
-            if (!isSortMode) {
-              pill.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                activeTag = activeTag === tag ? null : tag;
-                renderTags();
-                renderGrid();
-              });
-            }
-            tagsRow.appendChild(pill);
-          });
-          infoDiv.appendChild(tagsRow);
-        }
-
         link.appendChild(infoDiv);
 
         card.appendChild(link);
@@ -608,39 +509,7 @@
     const nameInput = document.getElementById('nameInput');
     const urlInput = document.getElementById('urlInput');
     const categoryInput = document.getElementById('categoryInput');
-    const tagsInput = document.getElementById('tagsInput');
-    const tagQuickPick = document.getElementById('tagQuickPick');
     const noteInput = document.getElementById('noteInput');
-
-    function renderTagQuickPick() {
-      if (!tagQuickPick) return;
-      const usedTags = getAllUsedTags();
-      const currentTags = parseTags(tagsInput.value);
-      tagQuickPick.innerHTML = '';
-      usedTags.forEach(tag => {
-        const selected = currentTags.includes(tag);
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.textContent = `#${tag}`;
-        chip.className = selected
-          ? 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-black transition cursor-pointer'
-          : 'px-2.5 py-1 rounded-full text-[11px] bg-black border border-[#262626] text-zinc-400 hover:text-white hover:border-zinc-500 transition cursor-pointer';
-        chip.addEventListener('click', () => {
-          const list = parseTags(tagsInput.value);
-          const idx = list.indexOf(tag);
-          if (idx >= 0) {
-            list.splice(idx, 1);
-          } else {
-            list.push(tag);
-          }
-          tagsInput.value = list.join(', ');
-          renderTagQuickPick();
-        });
-        tagQuickPick.appendChild(chip);
-      });
-    }
-
-    tagsInput.addEventListener('input', renderTagQuickPick);
 
     function openAddModal() {
       document.getElementById('modalTitle').textContent = '新增文件';
@@ -649,10 +518,6 @@
       if (activeCategory !== '全部') {
         categoryInput.value = activeCategory;
       }
-      if (activeTag) {
-        tagsInput.value = activeTag;
-      }
-      renderTagQuickPick();
       docModal.classList.remove('hidden');
       docModal.classList.add('flex');
       setTimeout(() => nameInput.focus(), 60);
@@ -666,9 +531,7 @@
       nameInput.value = item.name || '';
       urlInput.value = item.url || '';
       categoryInput.value = item.category || '';
-      tagsInput.value = parseTags(item.tags).join(', ');
       noteInput.value = item.note || '';
-      renderTagQuickPick();
       docModal.classList.remove('hidden');
       docModal.classList.add('flex');
     }
@@ -686,7 +549,6 @@
       const nameVal = nameInput.value.trim();
       const urlVal = normalizeUrl(urlInput.value);
       const categoryVal = categoryInput.value.trim();
-      const tagsVal = parseTags(tagsInput.value);
       const noteVal = noteInput.value.trim();
 
       if (!nameVal || !urlVal) return;
@@ -698,7 +560,6 @@
         name: nameVal,
         url: urlVal,
         category: categoryVal,
-        tags: tagsVal,
         note: noteVal,
         order: existing && typeof existing.order === 'number' ? existing.order : minOrder - 1,
         createdAt: existing?.createdAt || Date.now()
@@ -727,7 +588,6 @@
       }
       saveLocalCache();
       renderCategories();
-      renderTags();
       renderGrid();
     }
 
@@ -779,7 +639,7 @@
             .filter(Boolean);
           if (orderedIds.length === 0) return;
 
-          if (activeCategory === '全部' && !activeTag) {
+          if (activeCategory === '全部') {
             const byId = new Map(docs.map((d) => [d.id, d]));
             const reordered = orderedIds.map((id) => byId.get(id)).filter(Boolean);
             docs.forEach((d) => {
@@ -848,7 +708,6 @@
         docs = docs.filter(d => d.id !== id);
         saveLocalCache();
         renderCategories();
-        renderTags();
         renderGrid();
       };
 
@@ -901,7 +760,6 @@
       if (loadLocalCache()) {
         docs = sortDocs(docs);
         renderCategories();
-        renderTags();
         renderGrid();
       }
 
@@ -913,7 +771,6 @@
 
           saveLocalCache();
           renderCategories();
-          renderTags();
           renderGrid();
           setSyncStatus('雲端已同步', 'ok');
         },
@@ -922,7 +779,6 @@
           cloudAvailable = false;
           setSyncStatus('離線模式', 'warn');
           renderCategories();
-          renderTags();
           renderGrid();
         }
       );
