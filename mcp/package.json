@@ -1,0 +1,17 @@
+{
+  "name": "docs-hub-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for bulk importing Google Document links into Docs Hub (Firebase Firestore)",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "docs-hub-mcp": "./index.js"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.2"
+  }
+}
