@@ -53,12 +53,15 @@
       cursor: grabbing !important;
     }
     .sort-mode-card {
-      touch-action: none;
+      touch-action: pan-y;
       user-select: none;
       -webkit-user-select: none;
+    }
+    .drag-handle {
+      touch-action: none;
       cursor: grab;
     }
-    .sort-mode-card:active {
+    .drag-handle:active {
       cursor: grabbing;
     }
   </style>
@@ -466,7 +469,8 @@
 
         if (isSortMode) {
           const gripHint = document.createElement('div');
-          gripHint.className = 'absolute right-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none';
+          gripHint.className = 'drag-handle absolute right-0 top-0 bottom-0 w-16 flex items-center justify-center text-zinc-400 hover:text-white transition';
+          gripHint.title = '按住拖曳排序';
           gripHint.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg>';
           card.appendChild(gripHint);
         } else {
@@ -621,8 +625,13 @@
 
       sortableInstance = window.Sortable.create(docGrid, {
         disabled: !isSortMode,
+        handle: '.drag-handle',
         animation: 220,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        scroll: true,
+        scrollSensitivity: 60,
+        scrollSpeed: 12,
+        bubbleScroll: true,
         forceFallback: true,
         fallbackOnBody: true,
         fallbackTolerance: 3,
